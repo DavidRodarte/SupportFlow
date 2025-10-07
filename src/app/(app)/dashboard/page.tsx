@@ -101,7 +101,7 @@ const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
               <div className="font-medium">{ticket.title}</div>
               <div className="text-sm text-muted-foreground">
                 {/* Fallback for category name */}
-                {ticket.category?.name || ticket.categoryId}
+                {ticket.categoryId}
               </div>
             </Link>
           </TableCell>
@@ -125,7 +125,7 @@ export default function DashboardPage() {
   const firestore = useFirestore();
 
   const ticketsQuery = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
+    if (userLoading || !firestore || !user?.id || !user?.role) return null;
     
     const ticketsCollection = collection(firestore, 'tickets');
 
@@ -138,18 +138,18 @@ export default function DashboardPage() {
       default:
         return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
     }
-  }, [firestore, user]);
+  }, [firestore, user?.id, user?.role, userLoading]);
 
   const unassignedTicketsQuery = useMemoFirebase(() => {
-    if (!firestore || !user || !['ADMIN', 'AGENT'].includes(user.role)) return null;
+    if (userLoading || !firestore || !user?.role || !['ADMIN', 'AGENT'].includes(user.role)) return null;
     return query(collection(firestore, 'tickets'), where('assigneeId', '==', null), where('status', '==', 'New'), orderBy('updatedAt', 'desc'));
-  }, [firestore, user]);
+  }, [firestore, user?.role, userLoading]);
 
   const { data: tickets, isLoading } = useCollection<Ticket>(ticketsQuery);
   const { data: unassignedTickets, isLoading: isLoadingUnassigned } = useCollection<Ticket>(unassignedTicketsQuery);
 
-  const getTabsForRole = () => {
-    switch (user?.role) {
+  const getTabsForRole = (role?: 'ADMIN' | 'AGENT' | 'USER') => {
+    switch (role) {
       case 'ADMIN':
         return ['All', 'Unassigned', 'New', 'Closed'];
       case 'AGENT':
@@ -160,7 +160,7 @@ export default function DashboardPage() {
     }
   };
 
-  const tabs = useMemo(() => getTabsForRole(), [user?.role]);
+  const tabs = useMemo(() => getTabsForRole(user?.role), [user?.role]);
 
   const filteredTickets = useMemo(() => {
     if (!tickets) return {};
