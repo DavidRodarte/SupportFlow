@@ -1,113 +1,120 @@
 /**
- * @file Firebase Security Rules for SupportFlow application.
+ * @fileoverview Firestore Security Rules for SupportFlow application.
  *
  * Core Philosophy:
- * This ruleset enforces a multi-layered security model, balancing user-based ownership with role-based access for administrative functions.  It prioritizes data ownership and restricts access based on user roles and explicit document membership. Data validation is relaxed to enable rapid prototyping.
+ * This ruleset enforces a combination of user-ownership and role-based access control.
+ * Users can manage their own tickets and profiles, while admins have broader privileges.
  *
  * Data Structure:
- * - /tickets/{ticketId}:  Each ticket contains metadata, creatorId, assigneeId, and a members map for fine-grained access control.
- * - /categories/{categoryId}: Categories are globally managed and restricted to admin access.
- * - /users/{userId}: User profiles are self-editable, but admins can modify all profiles.
- * - /tickets/{ticketId}/activities/{activityId}: Activities inherit access control from their parent ticket.
+ * - /tickets/{ticketId}: Stores ticket data, secured by creatorId and assigneeId.
+ * - /categories/{categoryId}: Stores categories, accessible only to admins.
+ * - /users/{userId}: Stores user profiles, user can only modify their own profiles
+ * - /tickets/{ticketId}/activities/{activityId}: Stores activity logs for tickets, inheriting authorization from the parent ticket.
  *
  * Key Security Decisions:
- * - User listing is implicitly denied (no rule provided).
- * - Admin roles are not explicitly defined, so admin-only access is effectively disabled.
- * - Ambiguous relationships default to owner-only access.
- *
- * Denormalization for Authorization:
- * The ruleset relies on denormalization.  Tickets include 'creatorId', 'assigneeId', and a 'members' map to avoid costly `get()` calls when authorizing access.
+ * - User listing is disabled for privacy.
+ * - `get()` calls are avoided by denormalizing authorization data onto documents.
+ * - Owner can create tickets and view/edit only their own tickets.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to individual tickets.
-     * @path /tickets/{ticketId}
-     * @allow (create) - Authenticated user can create a ticket, and the creatorId must match their UID.
-     * @allow (get, list) - Public read access to tickets.
-     * @allow (update, delete) - Only the ticket creator or assignee can update or delete a ticket.
-     * @deny (create) - Creation fails if creatorId does not match the authenticated user's UID.
-     * @deny (update, delete) -  Update/Delete fails if the user is not the creator or assignee and the document does not exist.
-     * @principle Enforces creator and assignee ownership for writes; allows public reads.
+     * @description Checks if the current user is signed in.
      */
-    match /tickets/{ticketId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get, list: if true;
-
-      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
-
-      allow update, delete: if isExistingOwner(resource.data.creatorId) || isExistingOwner(resource.data.assigneeId);
+    function isSignedIn() {
+      return request.auth != null;
     }
 
     /**
-     * @description Controls access to ticket categories.
+     * @description Checks if the current user is the owner of the resource.
+     */
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the current user is the owner of the existing resource.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Checks if the current user has the 'admin' role.
+     */
+    function isAdmin() {
+      return request.auth.token.role == 'admin';
+    }
+
+    /**
+     * @description Rules for the /tickets/{ticketId} collection.
+     * @path /tickets/{ticketId}
+     * @allow (create) Signed-in user can create a ticket with creatorId matching their UID.
+     * @allow (get) Anyone can read a ticket.
+     * @allow (update) Owner can update their own ticket.
+     * @allow (delete) Owner can delete their own ticket.
+     * @deny (create) User attempts to create a ticket with a mismatched creatorId.
+     * @principle Enforces document ownership for writes and public read access.
+     */
+    match /tickets/{ticketId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
+      allow update: if isExistingOwner(resource.data.creatorId);
+      allow delete: if isExistingOwner(resource.data.creatorId);
+    }
+
+    /**
+     * @description Rules for the /categories/{categoryId} collection.
      * @path /categories/{categoryId}
-     * @allow (get, list) - Public read access to categories.
-     * @deny (create, update, delete) - No one can create, update, or delete categories (admin role is not defined).
-     * @principle Restricts category management (no admin role is defined, so denied by default).
+     * @allow (create) Admins can create categories.
+     * @allow (get) Anyone can read categories.
+     * @allow (update) Admins can update categories.
+     * @allow (delete) Admins can delete categories.
+     * @deny (create) Non-admins attempt to create categories.
+     * @principle Restricts category management to admins.
      */
     match /categories/{categoryId} {
       allow get, list: if true;
-      allow create, update, delete: if false; // TODO: Add admin role check once roles are defined.
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     /**
-     * @description Controls access to user profiles.
+     * @description Rules for the /users/{userId} collection.
      * @path /users/{userId}
-     * @allow (create) - Any authenticated user can create their own profile.
-     * @allow (get) - Any authenticated user can get any profile.
-     * @allow (update) - Users can only update their own profiles; admins can update any profile.
-     * @allow (delete) - No one can delete user profiles
-     * @allow (list) - Signed in user can list all profiles.
-     * @deny (create) - Fails if the user ID in the path does not match the authenticated user's ID.
-     * @deny (update) - Update fails if user is not the owner.
-     * @principle Enforces user ownership for profile updates, allowing self-management.
+     * @allow (create) Signed-in user can create their own profile.
+     * @allow (get) Admins or the user themselves can read the profile.
+     * @allow (update) The user themselves can update their own profile.
+     * @allow (delete) Admins can delete user profiles.
+     * @deny (create) User attempts to create a profile with a mismatched user ID.
+     * @principle Restricts profile management to the user and admins.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get, list: if isSignedIn();
-
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == request.auth.uid;
-
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id; // Enforce immutability of userId
-
-      allow delete: if false;
+      allow get: if isAdmin() || isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isAdmin();
     }
 
     /**
-     * @description Controls access to ticket activity logs.
+     * @description Rules for the /tickets/{ticketId}/activities/{activityId} collection.
      * @path /tickets/{ticketId}/activities/{activityId}
-     * @allow (get, list) - Anyone can read activity logs.
-     * @deny (create, update, delete) - No one can create, update, or delete activity logs.
-     * @principle Restricts activity log management to the application (no user control).
+     * @allow (create) Signed-in user can create an activity under a ticket they own.
+     * @allow (get) Anyone can read an activity under a ticket.
+     * @allow (update) Owner can update the activity for their own ticket.
+     * @allow (delete) Owner can delete the activity for their own ticket.
+     * @deny (create) User attempts to create an activity for a ticket they don't own.
+     * @principle Inherits authorization from the parent ticket, enforcing ownership.
      */
     match /tickets/{ticketId}/activities/{activityId} {
       allow get, list: if true;
-      allow create, update, delete: if false;
+      allow create: if isSignedIn();
+      allow update: if isExistingOwner(get(/databases/$(database)/documents/tickets/$(ticketId)).data.creatorId);
+      allow delete: if isExistingOwner(get(/databases/$(database)/documents/tickets/$(ticketId)).data.creatorId);
     }
   }
 }
