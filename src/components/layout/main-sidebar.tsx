@@ -12,9 +12,8 @@ import {
   SidebarFooter,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/hooks/use-auth';
-import { Home, PlusCircle, Users, Settings, LogOut, Ticket, LayoutDashboard, Tag } from 'lucide-react';
+import { PlusCircle, Users, LogOut, LayoutDashboard, Tag } from 'lucide-react';
 import { Logo } from '../icons/logo';
-import { Button } from '../ui/button';
 
 export function MainSidebar() {
   const pathname = usePathname();

@@ -30,9 +30,10 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2, Paperclip, X } from 'lucide-react';
 import type { TicketPriority, Category } from '@/lib/types';
-import { useFirestore } from '@/firebase';
+import { useCollection, useFirestore } from '@/firebase';
 import { createTicket } from '@/lib/firebase/data-service';
-import { mockCategories } from '@/lib/mock-data';
+import { collection } from 'firebase/firestore';
+
 
 type NewTicketFormValues = z.infer<typeof newTicketSchema>;
 const priorities: TicketPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -45,7 +46,9 @@ export default function NewTicketPage() {
   const [attachments, setAttachments] = useState<File[]>([]);
   const firestore = useFirestore();
 
-  const { data: categories, isLoading: isLoadingCategories } = {data: mockCategories, isLoading: false};
+  const { data: categories, isLoading: isLoadingCategories } = useCollection<Category>(
+    firestore ? collection(firestore, 'categories') : null
+  );
 
   const form = useForm<NewTicketFormValues>({
     resolver: zodResolver(newTicketSchema),

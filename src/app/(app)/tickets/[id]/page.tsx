@@ -48,7 +48,7 @@ const Comment = ({ comment }: { comment: CommentType }) => (
         <div className="flex-1">
             <div className="flex items-center gap-2">
                 <p className="font-semibold">{comment.author.name}</p>
-                <p className="text-xs text-muted-foreground">{format(comment.createdAt, 'PPp')}</p>
+                <p className="text-xs text-muted-foreground">{format(new Date(comment.createdAt.seconds * 1000), 'PPp')}</p>
                 {comment.isInternal && <Badge variant="outline" className="text-yellow-600 border-yellow-500">Internal Note</Badge>}
             </div>
             <p className="text-sm mt-1">{comment.content}</p>
@@ -76,7 +76,7 @@ export default function TicketDetailPage({ params }: { params: { id: string } })
                 <div>
                     <CardTitle className="text-3xl">{ticket.title}</CardTitle>
                     <CardDescription className="mt-1">
-                        Ticket #{ticket.id} opened on {format(ticket.createdAt, 'PP')}
+                        Ticket #{ticket.id.substring(0,7)} opened on {format(new Date(ticket.createdAt.seconds * 1000), 'PP')}
                     </CardDescription>
                 </div>
                 <StatusBadge status={ticket.status} />
@@ -112,13 +112,13 @@ export default function TicketDetailPage({ params }: { params: { id: string } })
                         </TabsList>
                     </div>
                     <TabsContent value="comments" className="p-6 space-y-6">
-                        {ticket.comments.filter(c => !c.isInternal).map(c => <Comment key={c.id} comment={c}/>)}
-                        {ticket.comments.filter(c => !c.isInternal).length === 0 && <p className='text-sm text-muted-foreground text-center'>No public comments yet.</p>}
+                        {ticket.comments?.filter(c => !c.isInternal).map(c => <Comment key={c.id} comment={c}/>)}
+                        {ticket.comments?.filter(c => !c.isInternal).length === 0 && <p className='text-sm text-muted-foreground text-center'>No public comments yet.</p>}
                     </TabsContent>
                     {canViewInternal && (
                          <TabsContent value="internal" className="p-6 space-y-6">
-                            {ticket.comments.filter(c => c.isInternal).map(c => <Comment key={c.id} comment={c}/>)}
-                             {ticket.comments.filter(c => c.isInternal).length === 0 && <p className='text-sm text-muted-foreground text-center'>No internal notes yet.</p>}
+                            {ticket.comments?.filter(c => c.isInternal).map(c => <Comment key={c.id} comment={c}/>)}
+                             {ticket.comments?.filter(c => c.isInternal).length === 0 && <p className='text-sm text-muted-foreground text-center'>No internal notes yet.</p>}
                         </TabsContent>
                     )}
                 </Tabs>
@@ -152,16 +152,16 @@ export default function TicketDetailPage({ params }: { params: { id: string } })
           <CardContent className="space-y-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Category</span>
-              <span>{ticket.category.name}</span>
+              <span>{mockCategories.find(c => c.id === ticket.categoryId)?.name || ticket.categoryId}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Submitted by</span>
-              <span>{ticket.createdBy.name}</span>
+              <span>{mockUsers.find(u => u.id === ticket.creatorId)?.name || 'Unknown'}</span>
             </div>
              <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Assignee</span>
               {canViewInternal ? (
-                <Select defaultValue={ticket.assignee?.id}>
+                <Select defaultValue={ticket.assigneeId || 'unassigned'}>
                     <SelectTrigger className='w-[180px]'>
                         <SelectValue placeholder="Unassigned" />
                     </SelectTrigger>
@@ -173,7 +173,7 @@ export default function TicketDetailPage({ params }: { params: { id: string } })
                     </SelectContent>
                 </Select>
               ): (
-                <span>{ticket.assignee?.name || 'Unassigned'}</span>
+                <span>{mockUsers.find(u=>u.id === ticket.assigneeId)?.name || 'Unassigned'}</span>
               )}
             </div>
             <div className="flex items-center justify-between">

@@ -24,10 +24,9 @@ import {
     SelectTrigger,
     SelectValue,
   } from '@/components/ui/select';
-import { mockUsers } from '@/lib/mock-data';
+import { useCollection, useFirestore, useUser } from '@/firebase';
 import type { User, UserRole } from '@/lib/types';
-import { useAuth } from '@/hooks/use-auth';
-import { MoreHorizontal, ShieldAlert } from 'lucide-react';
+import { Loader2, MoreHorizontal, ShieldAlert } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -35,11 +34,25 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
   } from '@/components/ui/dropdown-menu';
+import { collection, doc, updateDoc } from 'firebase/firestore';
 
 const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
 export default function AdminUsersPage() {
-  const { user } = useAuth();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+  
+  const {data: users, isLoading: areUsersLoading} = useCollection<User>(
+    firestore ? collection(firestore, 'users') : null
+  );
+
+  if (isUserLoading || areUsersLoading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
   
   if (user?.role !== 'ADMIN') {
     return (
@@ -54,6 +67,12 @@ export default function AdminUsersPage() {
       </Card>
     );
   }
+
+  const handleRoleChange = async (userId: string, newRole: UserRole) => {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, 'users', userId);
+    await updateDoc(userDocRef, { role: newRole });
+  };
 
   return (
     <div className="space-y-6">
@@ -76,7 +95,7 @@ export default function AdminUsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mockUsers.map((u) => (
+              {users?.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
@@ -88,7 +107,7 @@ export default function AdminUsersPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Select defaultValue={u.role}>
+                    <Select defaultValue={u.role} onValueChange={(newRole: UserRole) => handleRoleChange(u.id, newRole)}>
                         <SelectTrigger className="w-[120px]">
                             <SelectValue/>
                         </SelectTrigger>
