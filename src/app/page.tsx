@@ -25,8 +25,9 @@ import { PlusCircle, Loader2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, Query } from 'firebase/firestore';
-import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+
 
 const StatusBadge = ({ status }: { status: TicketStatus }) => {
   const statusStyles: Record<TicketStatus, string> = {
@@ -102,7 +103,6 @@ const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
             <Link href={`/tickets/${ticket.id}`} className="hover:underline">
               <div className="font-medium">{ticket.title}</div>
               <div className="text-sm text-muted-foreground">
-                {/* Fallback for category name */}
                 {ticket.categoryId}
               </div>
             </Link>
@@ -124,8 +124,8 @@ const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
 
 export default function DashboardPage() {
   const { user, loading: userLoading } = useAuth();
-  const router = useRouter();
   const firestore = useFirestore();
+  const router = useRouter();
 
   useEffect(() => {
     if (!userLoading && !user) {
@@ -134,7 +134,7 @@ export default function DashboardPage() {
   }, [user, userLoading, router]);
 
   const ticketsQuery = useMemoFirebase(() => {
-    if (userLoading || !firestore || !user?.id || !user?.role) return null;
+    if (!firestore || !user?.id || !user.role) return null;
     
     const ticketsCollection = collection(firestore, 'tickets');
 
@@ -147,7 +147,7 @@ export default function DashboardPage() {
       default:
         return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
     }
-  }, [firestore, user?.id, user?.role, userLoading]);
+  }, [firestore, user?.id, user?.role]);
 
   const unassignedTicketsQuery = useMemoFirebase(() => {
     if (!firestore || !user?.role || !['ADMIN', 'AGENT'].includes(user.role)) return null;
@@ -172,13 +172,12 @@ export default function DashboardPage() {
   const tabs = useMemo(() => getTabsForRole(user?.role), [user?.role]);
 
   const filteredTickets = useMemo(() => {
-    if (!tickets && user?.role !== 'ADMIN' && user?.role !== 'AGENT') return {};
-    
-    const roleTabs = tabs;
     const tabData: Record<string, Ticket[]> = {};
+    if (!tickets && !unassignedTickets) return tabData;
+    
     const allTickets = tickets || [];
 
-    roleTabs.forEach(tab => {
+    tabs.forEach(tab => {
         switch (tab) {
             case 'My Tickets':
                 tabData[tab] = allTickets; 
@@ -197,13 +196,13 @@ export default function DashboardPage() {
                 break;
             case 'All':
             default:
-                tabData[tab] = allTickets;
+                tabData[tab] = tickets || [];
                 break;
         }
     });
     return tabData;
 
-  }, [tickets, unassignedTickets, tabs, user?.role]);
+  }, [tickets, unassignedTickets, tabs]);
 
   
   const overallLoading = userLoading || isLoading || (!!unassignedTicketsQuery && isLoadingUnassigned);
