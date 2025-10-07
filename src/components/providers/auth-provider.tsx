@@ -10,6 +10,8 @@ import {
     signOut,
     onAuthStateChanged,
     updateProfile,
+    GoogleAuthProvider,
+    signInWithPopup,
     User as FirebaseUser
 } from 'firebase/auth';
 
@@ -19,9 +21,12 @@ interface AuthContextType {
   login: (email: string, pass: string) => Promise<User | null>;
   logout: () => Promise<void>;
   signup: (name: string, email: string, pass: string) => Promise<User | null>;
+  loginWithGoogle: () => Promise<User | null>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const googleProvider = new GoogleAuthProvider();
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -42,7 +47,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/40/40`,
             };
             setUser(appUser);
-            sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
+            if (!sessionStorage.getItem('supportflow-user')) {
+              sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
+            }
         } else {
             setUser(null);
             sessionStorage.removeItem('supportflow-user');
@@ -52,28 +59,59 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => unsubscribe();
   }, []);
+  
+  const handleAuthSuccess = (firebaseUser: FirebaseUser): User => {
+    const existingUser = mockUsers.find(u => u.email === firebaseUser.email);
+    const userRole = existingUser ? existingUser.role : 'USER';
+
+    const appUser: User = {
+        id: firebaseUser.uid,
+        name: firebaseUser.displayName || firebaseUser.email || 'Anonymous',
+        email: firebaseUser.email || '',
+        role: userRole,
+        avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/40/40`,
+    };
+    
+    // Ensure mockUsers has the latest user info
+    if (!existingUser) {
+        mockUsers.push({
+            id: appUser.id,
+            name: appUser.name,
+            email: appUser.email,
+            role: appUser.role,
+            avatarUrl: appUser.avatarUrl,
+        });
+    } else if (existingUser.id !== appUser.id) {
+        // Update mock user id if it's different (e.g. from initial mock data)
+        existingUser.id = appUser.id;
+    }
+
+
+    setUser(appUser);
+    sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
+    return appUser;
+  }
 
   const login = async (email: string, pass: string): Promise<User | null> => {
     setLoading(true);
     try {
         const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-        const firebaseUser = userCredential.user;
-        const existingUser = mockUsers.find(u => u.email === firebaseUser.email);
-        const userRole = existingUser ? existingUser.role : 'USER';
-
-        const appUser: User = {
-            id: firebaseUser.uid,
-            name: firebaseUser.displayName || firebaseUser.email || 'Anonymous',
-            email: firebaseUser.email || '',
-            role: userRole,
-            avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/40/40`,
-        };
-        setUser(appUser);
-        sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
-        return appUser;
+        return handleAuthSuccess(userCredential.user);
     } catch (error) {
         console.error("Firebase login error:", error);
-        // Let the UI handle the error message based on the thrown error.
+        throw error;
+    } finally {
+        setLoading(false);
+    }
+  };
+
+  const loginWithGoogle = async (): Promise<User | null> => {
+    setLoading(true);
+    try {
+        const userCredential = await signInWithPopup(auth, googleProvider);
+        return handleAuthSuccess(userCredential.user);
+    } catch (error) {
+        console.error("Google sign-in error:", error);
         throw error;
     } finally {
         setLoading(false);
@@ -99,19 +137,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             photoURL: `https://picsum.photos/seed/${firebaseUser.uid}/40/40`
         });
 
-        // Add user to mock data to maintain role consistency for this session
-        const newUser: User = {
-            id: firebaseUser.uid,
-            name,
-            email,
-            role: 'USER',
-            avatarUrl: `https://picsum.photos/seed/${firebaseUser.uid}/40/40`
-        };
-        mockUsers.push(newUser);
+        // We need to reload the user to get the updated profile
+        await firebaseUser.reload();
+        const updatedFirebaseUser = auth.currentUser;
 
-        setUser(newUser);
-        sessionStorage.setItem('supportflow-user', JSON.stringify(newUser));
-        return newUser;
+        if (!updatedFirebaseUser) {
+            throw new Error("Failed to update user profile.");
+        }
+
+        return handleAuthSuccess(updatedFirebaseUser);
     } catch(error) {
         console.error("Firebase signup error:", error);
         throw error;
@@ -126,6 +160,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     login,
     logout,
     signup,
+    loginWithGoogle,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
