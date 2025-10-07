@@ -1,3 +1,4 @@
+
 import type { User, Category, Ticket, TicketStatus, TicketPriority } from '@/lib/types';
 
 export const mockUsers: User[] = [
@@ -13,6 +14,11 @@ export const mockCategories: Category[] = [
   { id: '2', name: 'Technical Support', description: 'Problems with product functionality or performance.' },
   { id: '3', name: 'General Inquiry', description: 'Non-urgent questions and feedback.' },
   { id: '4', name: 'Account Access', description: 'Issues with login, password reset, or account settings.' },
+  { id: '5', name: 'Test', description: 'Test category.' },
+  { id: '6', name: 'Software', description: 'Issues related to software.' },
+  { id: '7', name: 'Hardware', description: 'Issues related to hardware.' },
+  { id: '8', name: 'Connectivity', description: 'Issues related to network connectivity.' },
+  { id: '9', name: 'Account', description: 'Issues related to user accounts.' },
 ];
 
 const priorities: TicketPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -81,7 +87,7 @@ export const mockTickets: Ticket[] = [
     comments: [],
   },
   {
-    id: 'TKT-005',
+    id: 'TKT-05',
     title: 'Subscription cancellation',
     description: 'I would like to cancel my subscription at the end of the current billing period.',
     status: 'Closed',
