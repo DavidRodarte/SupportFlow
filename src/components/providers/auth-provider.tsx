@@ -3,6 +3,15 @@
 import React, { createContext, useState, useEffect, ReactNode } from 'react';
 import type { User } from '@/lib/types';
 import { mockUsers } from '@/lib/mock-data';
+import { auth } from '@/lib/firebase/config';
+import { 
+    createUserWithEmailAndPassword, 
+    signInWithEmailAndPassword,
+    signOut,
+    onAuthStateChanged,
+    updateProfile,
+    User as FirebaseUser
+} from 'firebase/auth';
 
 interface AuthContextType {
   user: User | null;
@@ -19,59 +28,96 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Mock checking for a logged-in user in session storage
-    try {
-      const storedUser = sessionStorage.getItem('supportflow-user');
-      if (storedUser) {
-        setUser(JSON.parse(storedUser));
-      }
-    } catch (error) {
-      console.error("Could not parse user from session storage", error);
-    }
-    setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+            // Check if user exists in mock data, if so use their role.
+            const existingUser = mockUsers.find(u => u.email === firebaseUser.email);
+            const userRole = existingUser ? existingUser.role : 'USER';
+            
+            const appUser: User = {
+                id: firebaseUser.uid,
+                name: firebaseUser.displayName || firebaseUser.email || 'Anonymous',
+                email: firebaseUser.email || '',
+                role: userRole,
+                avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/40/40`,
+            };
+            setUser(appUser);
+            sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
+        } else {
+            setUser(null);
+            sessionStorage.removeItem('supportflow-user');
+        }
+        setLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
-  const login = async (email: string): Promise<User | null> => {
+  const login = async (email: string, pass: string): Promise<User | null> => {
     setLoading(true);
-    // Mock login logic
-    const foundUser = mockUsers.find(u => u.email === email);
-    if (foundUser) {
-      setUser(foundUser);
-      sessionStorage.setItem('supportflow-user', JSON.stringify(foundUser));
-      setLoading(false);
-      return foundUser;
+    try {
+        const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+        const firebaseUser = userCredential.user;
+        const existingUser = mockUsers.find(u => u.email === firebaseUser.email);
+        const userRole = existingUser ? existingUser.role : 'USER';
+
+        const appUser: User = {
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || firebaseUser.email || 'Anonymous',
+            email: firebaseUser.email || '',
+            role: userRole,
+            avatarUrl: firebaseUser.photoURL || `https://picsum.photos/seed/${firebaseUser.uid}/40/40`,
+        };
+        setUser(appUser);
+        sessionStorage.setItem('supportflow-user', JSON.stringify(appUser));
+        return appUser;
+    } catch (error) {
+        console.error("Firebase login error:", error);
+        // Let the UI handle the error message based on the thrown error.
+        throw error;
+    } finally {
+        setLoading(false);
     }
-    setLoading(false);
-    return null;
   };
 
   const logout = async () => {
     setLoading(true);
-    // Mock logout logic
+    await signOut(auth);
     setUser(null);
     sessionStorage.removeItem('supportflow-user');
     setLoading(false);
   };
   
-  const signup = async (name: string, email: string): Promise<User | null> => {
+  const signup = async (name: string, email: string, pass: string): Promise<User | null> => {
     setLoading(true);
-    const existingUser = mockUsers.find(u => u.email === email);
-    if(existingUser) {
+    try {
+        const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
+        const firebaseUser = userCredential.user;
+        
+        await updateProfile(firebaseUser, { 
+            displayName: name,
+            photoURL: `https://picsum.photos/seed/${firebaseUser.uid}/40/40`
+        });
+
+        // Add user to mock data to maintain role consistency for this session
+        const newUser: User = {
+            id: firebaseUser.uid,
+            name,
+            email,
+            role: 'USER',
+            avatarUrl: `https://picsum.photos/seed/${firebaseUser.uid}/40/40`
+        };
+        mockUsers.push(newUser);
+
+        setUser(newUser);
+        sessionStorage.setItem('supportflow-user', JSON.stringify(newUser));
+        return newUser;
+    } catch(error) {
+        console.error("Firebase signup error:", error);
+        throw error;
+    } finally {
         setLoading(false);
-        throw new Error("User with this email already exists.");
     }
-    const newUser: User = {
-        id: (mockUsers.length + 1).toString(),
-        name,
-        email,
-        role: 'USER',
-        avatarUrl: `https://picsum.photos/seed/user${mockUsers.length+1}/40/40`
-    };
-    mockUsers.push(newUser);
-    setUser(newUser);
-    sessionStorage.setItem('supportflow-user', JSON.stringify(newUser));
-    setLoading(false);
-    return newUser;
   }
 
   const value = {

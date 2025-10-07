@@ -28,6 +28,7 @@ import { signupSchema } from '@/lib/schemas';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
+import { AuthErrorCodes } from 'firebase/auth';
 
 type SignupFormValues = z.infer<typeof signupSchema>;
 
@@ -54,11 +55,17 @@ export default function SignupPage() {
         toast({ title: 'Account Created', description: 'Welcome to SupportFlow!' });
         router.push('/dashboard');
       }
-    } catch (error) {
+    } catch (error: any) {
+        let description = 'An unexpected error occurred. Please try again.';
+        if (error.code === AuthErrorCodes.EMAIL_EXISTS) {
+            description = 'An account with this email address already exists.';
+        } else if (error.code === AuthErrorCodes.WEAK_PASSWORD) {
+            description = 'The password is too weak. Please choose a stronger password.';
+        }
       toast({
         variant: 'destructive',
         title: 'Signup Failed',
-        description: (error as Error).message,
+        description,
       });
     } finally {
         setIsLoading(false);

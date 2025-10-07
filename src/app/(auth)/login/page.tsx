@@ -28,6 +28,7 @@ import { loginSchema } from '@/lib/schemas';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
+import { AuthErrorCodes } from 'firebase/auth';
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
@@ -52,19 +53,17 @@ export default function LoginPage() {
       if (user) {
         toast({ title: 'Login Successful', description: `Welcome back, ${user.name}!` });
         router.push('/dashboard');
-      } else {
-        toast({
-          variant: 'destructive',
-          title: 'Login Failed',
-          description: 'Invalid email or password.',
-        });
       }
-    } catch (error) {
-      toast({
-        variant: 'destructive',
-        title: 'An error occurred',
-        description: (error as Error).message,
-      });
+    } catch (error: any) {
+        let description = 'An unexpected error occurred. Please try again.';
+        if (error.code === AuthErrorCodes.INVALID_LOGIN_CREDENTIALS) {
+            description = 'Invalid email or password. Please check your credentials and try again.';
+        }
+        toast({
+            variant: 'destructive',
+            title: 'Login Failed',
+            description,
+        });
     } finally {
         setIsLoading(false);
     }
