@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { collection, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -27,11 +28,11 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { newTicketSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
-import { mockCategories, mockTickets } from '@/lib/mock-data';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2, Paperclip, X } from 'lucide-react';
-import type { TicketPriority } from '@/lib/types';
-
+import type { TicketPriority, Category } from '@/lib/types';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { createTicket } from '@/lib/firebase/data-service';
 
 type NewTicketFormValues = z.infer<typeof newTicketSchema>;
 const priorities: TicketPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -42,6 +43,10 @@ export default function NewTicketPage() {
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
+  const firestore = useFirestore();
+
+  const categoriesRef = useMemoFirebase(() => firestore ? collection(firestore, 'categories') : null, [firestore]);
+  const { data: categories, isLoading: isLoadingCategories } = useCollection<Category>(categoriesRef);
 
   const form = useForm<NewTicketFormValues>({
     resolver: zodResolver(newTicketSchema),
@@ -74,23 +79,31 @@ export default function NewTicketPage() {
 
   const onSubmit = async (data: NewTicketFormValues) => {
     setIsLoading(true);
-    // Mock submission
-    await new Promise(resolve => setTimeout(resolve, 1000));
     
-    if (!user) {
+    if (!user || !firestore) {
         toast({ variant: 'destructive', title: 'You must be logged in.' });
         setIsLoading(false);
         return;
     }
 
-    const newTicketId = `TKT-00${mockTickets.length + 1}`;
-    console.log("New Ticket Submitted:", {id: newTicketId, ...data, attachments});
-    toast({
-      title: 'Ticket Submitted!',
-      description: `Your ticket (${newTicketId}) has been created successfully.`,
-    });
-    setIsLoading(false);
-    router.push('/dashboard');
+    try {
+      const newTicketId = await createTicket(firestore, user, data, attachments);
+
+      toast({
+        title: 'Ticket Submitted!',
+        description: `Your ticket (${newTicketId}) has been created successfully.`,
+      });
+      router.push('/dashboard');
+    } catch (error) {
+      console.error(error);
+      toast({
+        variant: "destructive",
+        title: "Submission failed",
+        description: "Could not create the ticket. Please try again."
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -125,14 +138,14 @@ export default function NewTicketPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Category</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingCategories}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select a category" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {mockCategories.map(cat => (
+                        {categories?.map(cat => (
                             <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
                         ))}
                       </SelectContent>
