@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo } from 'react';
 import Link from 'next/link';
 import {
   Table,
@@ -18,35 +18,63 @@ import {
 } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { mockTickets, mockUsers } from '@/lib/mock-data';
 import type { Ticket, TicketStatus, TicketPriority } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, Loader2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection, query, where, orderBy, Query } from 'firebase/firestore';
 
 const StatusBadge = ({ status }: { status: TicketStatus }) => {
   const statusStyles: Record<TicketStatus, string> = {
     New: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
-    Assigned: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
-    'Waiting on customer': 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
-    'Solution offered': 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
-    Closed: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
+    Assigned:
+      'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
+    'Waiting on customer':
+      'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+    'Solution offered':
+      'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
+    Closed:
+      'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
   };
-  return <Badge className={`capitalize ${statusStyles[status]}`}>{status}</Badge>;
+  return (
+    <Badge className={`capitalize ${statusStyles[status]}`}>{status}</Badge>
+  );
 };
 
 const PriorityBadge = ({ priority }: { priority: TicketPriority }) => {
-    const priorityStyles: Record<TicketPriority, string> = {
-      Low: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
-      Medium: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
-      High: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
-      Critical: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
-    };
-    return <Badge className={`capitalize ${priorityStyles[priority]}`}>{priority}</Badge>;
+  const priorityStyles: Record<TicketPriority, string> = {
+    Low: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
+    Medium:
+      'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
+    High: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
+    Critical:
+      'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
+  };
+  return (
+    <Badge className={`capitalize ${priorityStyles[priority]}`}>{priority}</Badge>
+  );
 };
 
-const TicketTable = ({ tickets }: { tickets: Ticket[] }) => (
+const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boolean }) => {
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (tickets.length === 0) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <p className="text-muted-foreground">No tickets found.</p>
+      </div>
+    );
+  }
+  
+  return (
   <Table>
     <TableHeader>
       <TableRow>
@@ -61,12 +89,20 @@ const TicketTable = ({ tickets }: { tickets: Ticket[] }) => (
       {tickets.map((ticket) => (
         <TableRow key={ticket.id} className="cursor-pointer">
           <TableCell className="font-medium">
-            <Link href={`/tickets/${ticket.id}`} className="hover:underline text-primary">{ticket.id}</Link>
+            <Link
+              href={`/tickets/${ticket.id}`}
+              className="hover:underline text-primary"
+            >
+              {ticket.id.substring(0, 7)}
+            </Link>
           </TableCell>
           <TableCell>
             <Link href={`/tickets/${ticket.id}`} className="hover:underline">
               <div className="font-medium">{ticket.title}</div>
-              <div className="text-sm text-muted-foreground">{ticket.category.name}</div>
+              <div className="text-sm text-muted-foreground">
+                {/* Fallback for category name */}
+                {ticket.category?.name || ticket.categoryId}
+              </div>
             </Link>
           </TableCell>
           <TableCell>
@@ -76,22 +112,61 @@ const TicketTable = ({ tickets }: { tickets: Ticket[] }) => (
             <PriorityBadge priority={ticket.priority} />
           </TableCell>
           <TableCell className="hidden md:table-cell">
-            {formatDistanceToNow(ticket.updatedAt, { addSuffix: true })}
+            {ticket.updatedAt ? formatDistanceToNow(new Date(ticket.updatedAt.seconds * 1000), { addSuffix: true }) : 'N/A'}
           </TableCell>
         </TableRow>
       ))}
     </TableBody>
   </Table>
-);
+)};
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [tickets] = useState<Ticket[]>(mockTickets);
+  const firestore = useFirestore();
 
-  const userTickets = tickets.filter(t => t.createdBy.id === user?.id);
-  const agentTickets = tickets.filter(t => t.assignee?.id === user?.id);
-  const unassignedTickets = tickets.filter(t => !t.assignee && t.status === 'New');
-  
+  const ticketsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'tickets'), orderBy('updatedAt', 'desc'));
+  }, [firestore]);
+
+  const { data: tickets, isLoading } = useCollection<Ticket>(ticketsQuery);
+
+  const filteredTickets = useMemo(() => {
+    if (!tickets) return {};
+
+    const userTickets = tickets.filter((t) => t.creatorId === user?.id);
+    const agentTickets = tickets.filter((t) => t.assigneeId === user?.id);
+    const unassignedTickets = tickets.filter((t) => !t.assigneeId && t.status === 'New');
+
+    const getTicketsForTab = (tab: string) => {
+      switch (tab) {
+        case 'My Tickets':
+          return user?.role === 'USER' ? userTickets : agentTickets;
+        case 'Open':
+          return userTickets.filter((t) => t.status !== 'Closed');
+        case 'Unassigned':
+          return unassignedTickets;
+        case 'New':
+          return tickets.filter((t) => t.status === 'New');
+        case 'Closed':
+          return (user?.role === 'USER' ? userTickets : tickets).filter(
+            (t) => t.status === 'Closed'
+          );
+        case 'All':
+        default:
+          return tickets;
+      }
+    };
+    
+    const roleTabs = getTabsForRole();
+    const tabData: Record<string, Ticket[]> = {};
+    roleTabs.forEach(tab => {
+        tabData[tab] = getTicketsForTab(tab);
+    });
+    return tabData;
+
+  }, [tickets, user]);
+
   const getTabsForRole = () => {
     switch (user?.role) {
       case 'ADMIN':
@@ -104,24 +179,6 @@ export default function DashboardPage() {
     }
   };
 
-  const getTicketsForTab = (tab: string) => {
-    switch (tab) {
-        case 'My Tickets':
-            return user?.role === 'USER' ? userTickets : agentTickets;
-        case 'Open':
-            return userTickets.filter(t => t.status !== 'Closed');
-        case 'Unassigned':
-            return unassignedTickets;
-        case 'New':
-            return tickets.filter(t => t.status === 'New');
-        case 'Closed':
-            return (user?.role === 'USER' ? userTickets : tickets).filter(t => t.status === 'Closed');
-        case 'All':
-        default:
-            return tickets;
-    }
-  }
-  
   const tabs = getTabsForRole();
 
   return (
@@ -130,7 +187,8 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">
-            Welcome back, {user?.name}. Here&apos;s a look at your support tickets.
+            Welcome back, {user?.name}. Here&apos;s a look at your support
+            tickets.
           </p>
         </div>
         <Link href="/tickets/new" passHref>
@@ -146,15 +204,20 @@ export default function DashboardPage() {
           <Tabs defaultValue={tabs[0]}>
             <div className="px-6 pt-4">
               <TabsList>
-                {tabs.map(tab => (
-                    <TabsTrigger key={tab} value={tab}>{tab}</TabsTrigger>
+                {tabs.map((tab) => (
+                  <TabsTrigger key={tab} value={tab}>
+                    {tab}
+                    <Badge className="ml-2 rounded-full">
+                        {isLoading ? '...' : filteredTickets[tab]?.length || 0}
+                    </Badge>
+                  </TabsTrigger>
                 ))}
               </TabsList>
             </div>
-            {tabs.map(tab => (
-                <TabsContent key={tab} value={tab} className="m-0">
-                    <TicketTable tickets={getTicketsForTab(tab)} />
-                </TabsContent>
+            {tabs.map((tab) => (
+              <TabsContent key={tab} value={tab} className="m-0">
+                <TicketTable tickets={filteredTickets[tab] || []} isLoading={isLoading} />
+              </TabsContent>
             ))}
           </Tabs>
         </CardContent>

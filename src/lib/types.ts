@@ -23,7 +23,7 @@ export interface Comment {
   author: Pick<User, 'id' | 'name' | 'avatarUrl'>;
   content: string;
   isInternal: boolean;
-  createdAt: Date;
+  createdAt: { seconds: number, nanoseconds: number };
 }
 
 export interface Ticket {
@@ -32,13 +32,17 @@ export interface Ticket {
   description: string;
   status: TicketStatus;
   priority: TicketPriority;
-  category: Category;
-  createdBy: Pick<User, 'id' | 'name' | 'avatarUrl'>;
-  assignee: Pick<User, 'id' | 'name' | 'avatarUrl'> | null;
-  createdAt: Date;
-  updatedAt: Date;
+  category?: Category;
+  categoryId: string;
+  creatorId: string;
+  createdBy?: Pick<User, 'id' | 'name' | 'avatarUrl'>;
+  assigneeId: string | null;
+  assignee?: Pick<User, 'id' | 'name' | 'avatarUrl'> | null;
+  createdAt: { seconds: number, nanoseconds: number };
+  updatedAt: { seconds: number, nanoseconds: number };
   attachments: Attachment[];
-  comments: Comment[];
+  comments?: Comment[];
+  attachmentUrls?: string[];
 }
 
 export interface Category {
