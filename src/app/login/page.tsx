@@ -64,7 +64,7 @@ export default function LoginPage() {
       const user = await login(data.email, data.password);
       if (user) {
         toast({ title: 'Login Successful', description: `Welcome back, ${user.name}!` });
-        router.push('/');
+        router.push('/dashboard');
       }
     } catch (error: any) {
         let description = 'An unexpected error occurred. Please try again.';
@@ -87,7 +87,7 @@ export default function LoginPage() {
       const user = await loginWithGoogle();
       if (user) {
         toast({ title: 'Login Successful', description: `Welcome back, ${user.name}!` });
-        router.push('/');
+        router.push('/dashboard');
       }
     } catch (error: any) {
       let description = 'An unexpected error occurred. Please try again.';

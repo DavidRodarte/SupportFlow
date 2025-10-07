@@ -21,7 +21,7 @@ export function MainSidebar() {
   const { user, logout } = useAuth();
   
   const navItems = [
-    { href: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['USER', 'AGENT', 'ADMIN'] },
+    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['USER', 'AGENT', 'ADMIN'] },
     { href: '/tickets/new', label: 'New Ticket', icon: PlusCircle, roles: ['USER', 'AGENT', 'ADMIN'] },
     { href: '/admin/users', label: 'Users', icon: Users, roles: ['ADMIN'] },
     { href: '/admin/categories', label: 'Categories', icon: Tag, roles: ['ADMIN'] },

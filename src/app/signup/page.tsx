@@ -64,7 +64,7 @@ export default function SignupPage() {
       const user = await signup(data.name, data.email, data.password);
       if (user) {
         toast({ title: 'Account Created', description: 'Welcome to SupportFlow!' });
-        router.push('/');
+        router.push('/dashboard');
       }
     } catch (error: any) {
         let description = 'An unexpected error occurred. Please try again.';
@@ -89,7 +89,7 @@ export default function SignupPage() {
       const user = await loginWithGoogle();
       if (user) {
         toast({ title: 'Account Created', description: `Welcome, ${user.name}!` });
-        router.push('/');
+        router.push('/dashboard');
       }
     } catch (error: any) {
       let description = 'An unexpected error occurred. Please try again.';
