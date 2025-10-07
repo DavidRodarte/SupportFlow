@@ -23,7 +23,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, orderBy, Query } from 'firebase/firestore';
 
 const StatusBadge = ({ status }: { status: TicketStatus }) => {
@@ -121,11 +121,14 @@ const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
 )};
 
 export default function DashboardPage() {
-  const { user, loading: userLoading } = useAuth();
+  const { user: authUser, loading: userLoading } = useAuth();
   const firestore = useFirestore();
 
+  // We need to get the user data from the `users` collection to get the role.
+  const {data: user} = useUser(authUser?.uid);
+
   const ticketsQuery = useMemoFirebase(() => {
-    if (userLoading || !firestore || !user?.id || !user?.role) return null;
+    if (!firestore || !user?.id || !user?.role) return null;
     
     const ticketsCollection = collection(firestore, 'tickets');
 
@@ -138,7 +141,7 @@ export default function DashboardPage() {
       default:
         return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
     }
-  }, [firestore, user?.id, user?.role, userLoading]);
+  }, [firestore, user?.id, user?.role]);
 
   const unassignedTicketsQuery = useMemoFirebase(() => {
     if (!firestore || !user?.role || !['ADMIN', 'AGENT'].includes(user.role)) return null;
@@ -199,7 +202,7 @@ export default function DashboardPage() {
   
   const overallLoading = userLoading || isLoading || (!!unassignedTicketsQuery && isLoadingUnassigned);
 
-  if (userLoading) {
+  if (userLoading || !user) {
      return (
       <div className="flex justify-center items-center h-64">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

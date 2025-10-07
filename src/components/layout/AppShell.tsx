@@ -1,12 +1,17 @@
+'use client';
+import { usePathname } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { MainSidebar } from '@/components/layout/main-sidebar';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
-export default function AppLayout({
-    children,
-}: {
-    children: React.ReactNode;
-}) {
+export function AppShell({ children }: { children: React.ReactNode }) {
+    const pathname = usePathname();
+    const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/signup');
+
+    if (isAuthRoute) {
+        return <>{children}</>;
+    }
+
     return (
         <SidebarProvider>
             <MainSidebar />

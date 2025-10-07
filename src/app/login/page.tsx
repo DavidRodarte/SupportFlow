@@ -136,7 +136,7 @@ export default function LoginPage() {
                     )}
                 />
                 <FormField
-                    control-={form.control}
+                    control={form.control}
                     name="password"
                     render={({ field }) => (
                     <FormItem>

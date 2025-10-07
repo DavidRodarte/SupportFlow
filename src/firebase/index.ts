@@ -2,8 +2,12 @@
 
 import { firebaseConfig } from '@/firebase/config';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore'
+import { Auth, getAuth, User } from 'firebase/auth';
+import { Firestore, getFirestore } from 'firebase/firestore'
+import { useMemo, DependencyList } from 'react';
+import { useDoc as useFirestoreDoc } from './firestore/use-doc';
+import { doc } from 'firebase/firestore';
+
 
 // IMPORTANT: DO NOT MODIFY THIS FUNCTION
 export function initializeFirebase() {
@@ -39,6 +43,18 @@ export function getSdks(firebaseApp: FirebaseApp) {
     firestore: getFirestore(firebaseApp)
   };
 }
+
+
+export function useUser(uid: string | undefined) {
+    const firestore = useFirestore();
+    const userDocRef = useMemoFirebase(() => {
+        if (!firestore || !uid) return null;
+        return doc(firestore, 'users', uid);
+    }, [firestore, uid]);
+
+    return useFirestoreDoc(userDocRef);
+}
+
 
 export * from './provider';
 export * from './client-provider';

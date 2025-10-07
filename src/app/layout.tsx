@@ -3,6 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import { FirebaseClientProvider } from '@/firebase';
+import { AppShell } from '@/components/layout/AppShell';
 
 export const metadata: Metadata = {
   title: 'SupportFlow',
@@ -24,7 +25,9 @@ export default function RootLayout({
       <body className="font-body antialiased" suppressHydrationWarning>
         <FirebaseClientProvider>
           <AuthProvider>
-            {children}
+            <AppShell>
+              {children}
+            </AppShell>
             <Toaster />
           </AuthProvider>
         </FirebaseClientProvider>
