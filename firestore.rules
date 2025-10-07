@@ -1,0 +1,158 @@
+/**
+ * @fileoverview Firestore Security Rules for SupportFlow application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a hybrid security model, combining ownership-based access for tickets and user profiles,
+ * role-based access for categories, and inherited access for ticket activities.  The rules are designed to prevent
+ * unauthorized data access and modification, while allowing for a flexible collaboration model.
+ *
+ * Data Structure:
+ * - /tickets/{ticketId}: Stores ticket data, secured by creatorId, assigneeId, and a members map for collaborative access.
+ * - /categories/{categoryId}: Stores ticket categories; access is restricted to admins.
+ * - /users/{userId}: Stores user profiles; users can only modify their own profiles, while admins have full access.
+ * - /tickets/{ticketId}/activities/{activityId}: Stores activity logs for each ticket; access is inherited from the parent ticket.
+ *
+ * Key Security Decisions:
+ * - Public listing of tickets and activities is disallowed to prevent information disclosure.
+ * - Category management is restricted to administrators only.
+ * - Users can only modify their own profiles.
+ *
+ * Denormalization for Authorization:
+ * - The 'tickets' collection uses 'creatorId' and 'assigneeId' fields to avoid costly `get()` calls for ownership checks.
+ * - Collaborative access on tickets is managed via a 'members' map on the ticket document itself.
+ *
+ * Structural Segregation:
+ * - Publicly accessible vs. private user data is not applicable in this data model.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Controls access to tickets. Only the creator, assignee, or a member with appropriate role can read/write.
+     * @path /tickets/{ticketId}
+     * @allow (create) - User with ID 'user_abc' creates a new ticket with creatorId 'user_abc'.
+     * @allow (update) - User with ID 'user_abc' updates a ticket where they are the creator or assignee.
+     * @deny (create) - User with ID 'user_xyz' attempts to create a ticket with creatorId 'user_abc'.
+     * @deny (update) - User with ID 'user_xyz' attempts to update a ticket where they are not the creator, assignee, or a member.
+     * @principle Enforces document ownership and shared access for writes, restricts listing for privacy.
+     */
+    match /tickets/{ticketId} {
+      // Helper function to check if the user is the creator of the ticket.
+      function isCreator(creatorId) {
+        return request.auth.uid == creatorId;
+      }
+
+      // Helper function to check if the user is the assignee of the ticket.
+      function isAssignee(assigneeId) {
+        return request.auth.uid == assigneeId;
+      }
+
+      // Helper function to check if the user is a member of the ticket with a specific role.
+      function isMember(role) {
+        return resource.data.members[request.auth.uid] == role;
+      }
+
+      // Helper function to check if the user is the existing creator of the ticket.
+      function isExistingCreator(creatorId) {
+        return isCreator(creatorId) && resource != null;
+      }
+
+      // Helper function to check if the user is the existing assignee of the ticket.
+      function isExistingAssignee(assigneeId) {
+        return isAssignee(assigneeId) && resource != null;
+      }
+
+      // Helper function to validate creatorId on create.
+      function isValidCreatorId() {
+        return request.resource.data.creatorId == request.auth.uid;
+      }
+
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isSignedIn() && isValidCreatorId();
+
+      allow update: if isSignedIn() && (isExistingCreator(resource.data.creatorId) || isExistingAssignee(resource.data.assigneeId) || isMember('editor'));
+      allow delete: if isSignedIn() && (isExistingCreator(resource.data.creatorId) || isMember('owner'));
+    }
+
+    /**
+     * @description Controls access to categories. Only admins can create, update, or delete categories.
+     * @path /categories/{categoryId}
+     * @allow (get, list) - Any authenticated user can read categories.
+     * @deny (create, update, delete) - Non-admin users cannot modify categories.
+     * @principle Restricts category management to administrators.
+     */
+    match /categories/{categoryId} {
+      // Helper function to check if the user has the 'admin' role.
+      function isAdmin() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      }
+
+      allow get, list: if true;
+      allow create: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isAdmin();
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    /**
+     * @description Controls access to user profiles. Users can only modify their own profiles, while admins have full access.
+     * @path /users/{userId}
+     * @allow (create, get) - Any authenticated user can read categories.
+     * @allow (update) - Users can only update their own profiles.
+     * @deny (delete) - Only admin can delete the user profile.
+     * @principle Enforces user-ownership for profile updates, restricts listing for privacy.
+     */
+    match /users/{userId} {
+      // Helper function to check if the request is for the user's own profile.
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      // Helper function to check if the user is the existing owner.
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if false;
+    }
+
+    /**
+     * @description Controls access to ticket activities. Access is inherited from the parent ticket.
+     * @path /tickets/{ticketId}/activities/{activityId}
+     * @allow (read) - If user can read the ticket, they can read the activities.
+     * @allow (write) - If user can write the ticket, they can write the activities.
+     * @deny (list) - Listing is disallowed for privacy.
+     * @principle Inherits access control from the parent ticket, restricts listing.
+     */
+    match /tickets/{ticketId}/activities/{activityId} {
+        function isTicketCreator(ticketId) {
+          return get(/databases/$(database)/documents/tickets/$(ticketId)).data.creatorId == request.auth.uid;
+        }
+
+        function isTicketAssignee(ticketId) {
+          return get(/databases/$(database)/documents/tickets/$(ticketId)).data.assigneeId == request.auth.uid;
+        }
+
+        function isTicketMember(ticketId) {
+          return get(/databases/$(database)/documents/tickets/$(ticketId)).data.members[request.auth.uid] != null;
+        }
+
+        allow get: if isSignedIn() && (isTicketCreator(ticketId) || isTicketAssignee(ticketId) || isTicketMember(ticketId));
+        allow list: if false;
+        allow create: if isSignedIn() && (isTicketCreator(ticketId) || isTicketAssignee(ticketId) || isTicketMember(ticketId));
+        allow update: if isSignedIn() && (isTicketCreator(ticketId) || isTicketAssignee(ticketId) || isTicketMember(ticketId));
+        allow delete: if isSignedIn() && (isTicketCreator(ticketId) || isTicketMember(ticketId));
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+  }
+}

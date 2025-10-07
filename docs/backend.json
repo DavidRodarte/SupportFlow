@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "Ticket": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Ticket",
+      "type": "object",
+      "description": "Represents a support ticket within the SupportFlow application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Ticket entity."
+        },
+        "title": {
+          "type": "string",
+          "description": "The title of the support ticket."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Reference to Category. (Relationship: Category 1:N Ticket)"
+        },
+        "priority": {
+          "type": "string",
+          "description": "The priority level of the ticket (e.g., High, Medium, Low)."
+        },
+        "description": {
+          "type": "string",
+          "description": "A detailed description of the issue reported in the ticket."
+        },
+        "attachmentUrls": {
+          "type": "array",
+          "description": "URLs of attachments (images/documents) related to the ticket, stored in Cloud Storage.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the ticket (e.g., New, Assigned, Waiting on customer, Solution offered, Closed)."
+        },
+        "assigneeId": {
+          "type": "string",
+          "description": "Reference to User assigned to the ticket. (Relationship: User 1:N Ticket)"
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "Reference to User who created the ticket. (Relationship: User 1:N Ticket)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the ticket was created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the ticket was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "categoryId",
+        "priority",
+        "description",
+        "status",
+        "creatorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Category",
+      "type": "object",
+      "description": "Represents a category for classifying support tickets.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Category entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the category (e.g., Bug Report, Feature Request)."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the category."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description"
+      ]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the SupportFlow application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name."
+        },
+        "role": {
+          "type": "string",
+          "description": "The user's role (e.g., User, Support Agent, Admin)."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Indicates whether the user account is blocked or not."
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "displayName",
+        "role"
+      ]
+    },
+    "TicketActivity": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "TicketActivity",
+      "type": "object",
+      "description": "Represents an activity log entry for a ticket, tracking status transitions, assignments, and comments.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the TicketActivity entity."
+        },
+        "ticketId": {
+          "type": "string",
+          "description": "Reference to Ticket. (Relationship: Ticket 1:N TicketActivity)"
+        },
+        "activityType": {
+          "type": "string",
+          "description": "The type of activity (e.g., Status Change, Assignment, Comment)."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the activity performed."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User who performed the activity. (Relationship: User 1:N TicketActivity)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the activity occurred.",
+          "format": "date-time"
+        },
+        "commentType": {
+          "type": "string",
+          "description": "The comment's type, which defines its visibility. It can be either 'internal' or 'customer'.",
+          "format": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ticketId",
+        "activityType",
+        "description",
+        "userId",
+        "createdAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/tickets/{ticketId}",
+        "definition": {
+          "entityName": "Ticket",
+          "schema": {
+            "$ref": "#/backend/entities/Ticket"
+          },
+          "description": "Stores ticket data. Includes 'creatorId' and 'assigneeId' for access control. Includes denormalized 'members' map for authorization independence.",
+          "params": [
+            {
+              "name": "ticketId",
+              "description": "The unique identifier for the ticket."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/categories/{categoryId}",
+        "definition": {
+          "entityName": "Category",
+          "schema": {
+            "$ref": "#/backend/entities/Category"
+          },
+          "description": "Stores ticket categories. Access is restricted to admins.",
+          "params": [
+            {
+              "name": "categoryId",
+              "description": "The unique identifier for the category."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Users can only modify their own profiles, while admins have full access.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/tickets/{ticketId}/activities/{activityId}",
+        "definition": {
+          "entityName": "TicketActivity",
+          "schema": {
+            "$ref": "#/backend/entities/TicketActivity"
+          },
+          "description": "Stores activity logs for each ticket. Access is inherited from the parent ticket.",
+          "params": [
+            {
+              "name": "ticketId",
+              "description": "The unique identifier for the ticket."
+            },
+            {
+              "name": "activityId",
+              "description": "The unique identifier for the activity log."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "This Firestore structure is designed to support the SupportFlow application, focusing on secure and scalable ticket management. It uses structural segregation and denormalization to ensure authorization independence, making security rules simple and robust. The key principle is to avoid `get()` calls in rules by denormalizing authorization data, thus ensuring that security checks can be performed directly on the document being accessed, which is essential for atomic operations and scalability.\n\n*   **Tickets:** Tickets are stored under `/tickets/{ticketId}`. The `creatorId` is used to control read/write access for the creator. The `assigneeId` is used to control read/write access for the assigned agent. The members map stores user roles for collaborative access.\n*   **Categories:** Categories are stored under `/categories/{categoryId}`. Only admins can create, update or delete categories.\n*   **Users:** User profiles are stored under `/users/{userId}`. This collection stores the public information about a user, such as their display name and email. It is secured so that only the user can update their profile, and admins can view and modify any profile.\n*   **Ticket Activity:** Ticket activities are stored under `/tickets/{ticketId}/activities/{activityId}`. This structure allows efficient querying of activities related to a specific ticket. The activity documents inherit authorization from the ticket document."
+  }
+}
