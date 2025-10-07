@@ -121,7 +121,7 @@ const TicketTable = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
 )};
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, loading: userLoading } = useAuth();
   const firestore = useFirestore();
 
   const ticketsQuery = useMemoFirebase(() => {
@@ -131,58 +131,22 @@ export default function DashboardPage() {
 
     switch (user.role) {
       case 'ADMIN':
-        // Admins can see all tickets
         return query(ticketsCollection, orderBy('updatedAt', 'desc'));
       case 'AGENT':
-        // Agents see tickets assigned to them
         return query(ticketsCollection, where('assigneeId', '==', user.id), orderBy('updatedAt', 'desc'));
       case 'USER':
       default:
-        // Users see tickets they created
         return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
     }
   }, [firestore, user]);
 
-  // Separate query for unassigned tickets, for AGENT and ADMIN roles
   const unassignedTicketsQuery = useMemoFirebase(() => {
-    if (!firestore || !user || (user.role !== 'AGENT' && user.role !== 'ADMIN')) return null;
+    if (!firestore || !user || !['ADMIN', 'AGENT'].includes(user.role)) return null;
     return query(collection(firestore, 'tickets'), where('assigneeId', '==', null), where('status', '==', 'New'), orderBy('updatedAt', 'desc'));
   }, [firestore, user]);
 
   const { data: tickets, isLoading } = useCollection<Ticket>(ticketsQuery);
   const { data: unassignedTickets, isLoading: isLoadingUnassigned } = useCollection<Ticket>(unassignedTicketsQuery);
-
-  const filteredTickets = useMemo(() => {
-    if (!tickets) return {};
-
-    const getTicketsForTab = (tab: string) => {
-      switch (tab) {
-        case 'My Tickets':
-          return tickets; // This is already filtered by the main query for USER and AGENT
-        case 'Open':
-          return tickets.filter((t) => t.status !== 'Closed');
-        case 'Unassigned':
-            return unassignedTickets || [];
-        case 'New':
-          return tickets.filter((t) => t.status === 'New');
-        case 'Closed':
-          return tickets.filter(
-            (t) => t.status === 'Closed'
-          );
-        case 'All':
-        default:
-          return tickets;
-      }
-    };
-    
-    const roleTabs = getTabsForRole();
-    const tabData: Record<string, Ticket[]> = {};
-    roleTabs.forEach(tab => {
-        tabData[tab] = getTicketsForTab(tab);
-    });
-    return tabData;
-
-  }, [tickets, unassignedTickets, user]);
 
   const getTabsForRole = () => {
     switch (user?.role) {
@@ -196,8 +160,51 @@ export default function DashboardPage() {
     }
   };
 
-  const tabs = getTabsForRole();
-  const overallLoading = isLoading || (!!unassignedTicketsQuery && isLoadingUnassigned);
+  const tabs = useMemo(() => getTabsForRole(), [user?.role]);
+
+  const filteredTickets = useMemo(() => {
+    if (!tickets) return {};
+    
+    const roleTabs = tabs;
+    const tabData: Record<string, Ticket[]> = {};
+
+    roleTabs.forEach(tab => {
+        switch (tab) {
+            case 'My Tickets':
+                tabData[tab] = tickets; 
+                break;
+            case 'Open':
+                tabData[tab] = tickets.filter((t) => t.status !== 'Closed');
+                break;
+            case 'Unassigned':
+                tabData[tab] = unassignedTickets || [];
+                break;
+            case 'New':
+                tabData[tab] = tickets.filter((t) => t.status === 'New');
+                break;
+            case 'Closed':
+                tabData[tab] = tickets.filter((t) => t.status === 'Closed');
+                break;
+            case 'All':
+            default:
+                tabData[tab] = tickets;
+                break;
+        }
+    });
+    return tabData;
+
+  }, [tickets, unassignedTickets, tabs]);
+
+  
+  const overallLoading = userLoading || isLoading || (!!unassignedTicketsQuery && isLoadingUnassigned);
+
+  if (userLoading) {
+     return (
+      <div className="flex justify-center items-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
