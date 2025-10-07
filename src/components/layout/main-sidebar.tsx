@@ -21,7 +21,7 @@ export function MainSidebar() {
   const { user, logout } = useAuth();
   
   const navItems = [
-    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['USER', 'AGENT', 'ADMIN'] },
+    { href: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['USER', 'AGENT', 'ADMIN'] },
     { href: '/tickets/new', label: 'New Ticket', icon: PlusCircle, roles: ['USER', 'AGENT', 'ADMIN'] },
     { href: '/admin/users', label: 'Users', icon: Users, roles: ['ADMIN'] },
     { href: '/admin/categories', label: 'Categories', icon: Tag, roles: ['ADMIN'] },
@@ -30,7 +30,7 @@ export function MainSidebar() {
   return (
     <Sidebar>
       <SidebarHeader>
-        <Link href="/dashboard" className="flex items-center gap-2.5 font-semibold text-lg text-sidebar-foreground">
+        <Link href="/" className="flex items-center gap-2.5 font-semibold text-lg text-sidebar-foreground">
           <Logo className="h-7 w-7" />
           <span className="duration-200 group-data-[collapsible=icon]:hidden">SupportFlow</span>
         </Link>
