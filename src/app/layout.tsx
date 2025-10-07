@@ -3,9 +3,6 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import { FirebaseClientProvider } from '@/firebase';
-import { Header } from '@/components/layout/header';
-import { MainSidebar } from '@/components/layout/main-sidebar';
-import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 
 export const metadata: Metadata = {
   title: 'SupportFlow',
@@ -27,13 +24,7 @@ export default function RootLayout({
       <body className="font-body antialiased" suppressHydrationWarning>
         <FirebaseClientProvider>
           <AuthProvider>
-            <SidebarProvider>
-              <MainSidebar />
-              <SidebarInset>
-                <Header />
-                <main className="flex-1 p-4 md:p-6">{children}</main>
-              </SidebarInset>
-            </SidebarProvider>
+            {children}
             <Toaster />
           </AuthProvider>
         </FirebaseClientProvider>

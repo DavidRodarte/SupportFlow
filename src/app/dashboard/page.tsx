@@ -125,7 +125,7 @@ export default function DashboardPage() {
   const firestore = useFirestore();
 
   const ticketsQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id || !user?.role) return null;
+    if (userLoading || !firestore || !user?.id || !user?.role) return null;
     
     const ticketsCollection = collection(firestore, 'tickets');
 
@@ -138,7 +138,7 @@ export default function DashboardPage() {
       default:
         return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
     }
-  }, [firestore, user?.id, user?.role]);
+  }, [firestore, user?.id, user?.role, userLoading]);
 
   const unassignedTicketsQuery = useMemoFirebase(() => {
     if (!firestore || !user?.role || !['ADMIN', 'AGENT'].includes(user.role)) return null;
@@ -163,6 +163,8 @@ export default function DashboardPage() {
   const tabs = useMemo(() => getTabsForRole(user?.role), [user?.role]);
 
   const filteredTickets = useMemo(() => {
+    if (!tickets && user?.role !== 'ADMIN' && user?.role !== 'AGENT') return {};
+    
     const roleTabs = tabs;
     const tabData: Record<string, Ticket[]> = {};
     const allTickets = tickets || [];
