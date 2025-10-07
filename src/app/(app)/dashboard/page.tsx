@@ -125,31 +125,48 @@ export default function DashboardPage() {
   const firestore = useFirestore();
 
   const ticketsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'tickets'), orderBy('updatedAt', 'desc'));
-  }, [firestore]);
+    if (!firestore || !user) return null;
+    
+    const ticketsCollection = collection(firestore, 'tickets');
+
+    switch (user.role) {
+      case 'ADMIN':
+        // Admins can see all tickets
+        return query(ticketsCollection, orderBy('updatedAt', 'desc'));
+      case 'AGENT':
+        // Agents see tickets assigned to them
+        return query(ticketsCollection, where('assigneeId', '==', user.id), orderBy('updatedAt', 'desc'));
+      case 'USER':
+      default:
+        // Users see tickets they created
+        return query(ticketsCollection, where('creatorId', '==', user.id), orderBy('updatedAt', 'desc'));
+    }
+  }, [firestore, user]);
+
+  // Separate query for unassigned tickets, for AGENT and ADMIN roles
+  const unassignedTicketsQuery = useMemoFirebase(() => {
+    if (!firestore || !user || (user.role !== 'AGENT' && user.role !== 'ADMIN')) return null;
+    return query(collection(firestore, 'tickets'), where('assigneeId', '==', null), where('status', '==', 'New'), orderBy('updatedAt', 'desc'));
+  }, [firestore, user]);
 
   const { data: tickets, isLoading } = useCollection<Ticket>(ticketsQuery);
+  const { data: unassignedTickets, isLoading: isLoadingUnassigned } = useCollection<Ticket>(unassignedTicketsQuery);
 
   const filteredTickets = useMemo(() => {
     if (!tickets) return {};
 
-    const userTickets = tickets.filter((t) => t.creatorId === user?.id);
-    const agentTickets = tickets.filter((t) => t.assigneeId === user?.id);
-    const unassignedTickets = tickets.filter((t) => !t.assigneeId && t.status === 'New');
-
     const getTicketsForTab = (tab: string) => {
       switch (tab) {
         case 'My Tickets':
-          return user?.role === 'USER' ? userTickets : agentTickets;
+          return tickets; // This is already filtered by the main query for USER and AGENT
         case 'Open':
-          return userTickets.filter((t) => t.status !== 'Closed');
+          return tickets.filter((t) => t.status !== 'Closed');
         case 'Unassigned':
-          return unassignedTickets;
+            return unassignedTickets || [];
         case 'New':
           return tickets.filter((t) => t.status === 'New');
         case 'Closed':
-          return (user?.role === 'USER' ? userTickets : tickets).filter(
+          return tickets.filter(
             (t) => t.status === 'Closed'
           );
         case 'All':
@@ -165,7 +182,7 @@ export default function DashboardPage() {
     });
     return tabData;
 
-  }, [tickets, user]);
+  }, [tickets, unassignedTickets, user]);
 
   const getTabsForRole = () => {
     switch (user?.role) {
@@ -180,6 +197,7 @@ export default function DashboardPage() {
   };
 
   const tabs = getTabsForRole();
+  const overallLoading = isLoading || (!!unassignedTicketsQuery && isLoadingUnassigned);
 
   return (
     <div className="space-y-6">
@@ -208,7 +226,7 @@ export default function DashboardPage() {
                   <TabsTrigger key={tab} value={tab}>
                     {tab}
                     <Badge className="ml-2 rounded-full">
-                        {isLoading ? '...' : filteredTickets[tab]?.length || 0}
+                        {overallLoading ? '...' : filteredTickets[tab]?.length || 0}
                     </Badge>
                   </TabsTrigger>
                 ))}
@@ -216,7 +234,7 @@ export default function DashboardPage() {
             </div>
             {tabs.map((tab) => (
               <TabsContent key={tab} value={tab} className="m-0">
-                <TicketTable tickets={filteredTickets[tab] || []} isLoading={isLoading} />
+                <TicketTable tickets={filteredTickets[tab] || []} isLoading={overallLoading} />
               </TabsContent>
             ))}
           </Tabs>
